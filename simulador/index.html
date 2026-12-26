@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador de oro y bitcoin</title>
+<meta name="claude:search" content="Simulador de backtesting en español para oro y bitcoin, con diseño parecido a una plataforma de trading: velas, repetición, órdenes con stop y objetivo, medias, RSI, niveles de sesión y estadísticas. Acepta historial CSV exportado de MetaTrader 5.">
+<style>
+:root{--bg:#131722;--pn:#1c212e;--ln:#2e3445;--tx:#d9dce4;--mut:#8b91a3;--up:#26a69a;--dn:#ef5350;--ac:#4c8dff;--gold:#e6b84d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.4 system-ui,sans-serif}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:var(--pn);border-bottom:1px solid var(--ln)}
+button,select,input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:5px;padding:6px 9px}
+button{cursor:pointer}button.on{border-color:var(--ac);color:var(--ac)}
+button.buy{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700}
+button.sell{background:var(--dn);border-color:var(--dn);color:#fff;font-weight:700}
+input[type=number]{width:92px}
+label{color:var(--mut);display:flex;gap:4px;align-items:center}
+.sp{flex:1}
+#wrap{position:relative}
+canvas{display:block;width:100%;height:58vh;min-height:340px;touch-action:none;cursor:crosshair}
+#leg{position:absolute;left:8px;top:6px;right:80px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
+#info{color:var(--mut);padding:4px 8px;min-height:26px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:5px 8px;border-bottom:1px solid var(--ln);text-align:right}
+th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:500}
+.g{color:var(--up)}.r{color:var(--dn)}
+#stats{display:flex;flex-wrap:wrap;gap:18px;padding:8px}
+#stats b{display:block;font-size:16px}
+details{padding:8px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="row">
+  <select id="sym"><option value="oro">ORO</option><option value="btc">BTCUSD</option></select>
+  <span id="tfs"></span>
+  <span class="sp"></span>
+  <button data-ind="ema" class="on">EMA 20/50/200</button>
+  <button data-ind="niv" class="on">Niveles</button>
+  <button data-ind="bar" class="on">Barridos</button>
+  <button data-ind="rsi">RSI</button>
+  <button id="line">+ Línea</button>
+  <button id="clr">Borrar líneas</button>
+</div>
+<div class="row">
+  <button id="rnd">Fecha al azar</button>
+  <input type="datetime-local" id="goto" aria-label="Ir a fecha (hora de Ecuador)">
+  <button id="step">Vela ▶</button>
+  <button id="play">▶ Auto</button>
+  <select id="spd"><option value="800">Lento</option><option value="300" selected>Medio</option><option value="80">Rápido</option></select>
+  <span class="sp"></span>
+  <label class="file">CSV de MT5 <input type="file" id="csv" accept=".csv,.txt"></label>
+</div>
+<div id="wrap"><canvas id="cv"></canvas><div id="leg"></div></div>
+<div class="row">
+  <label>Riesgo %<input type="number" id="risk" value="1" step="0.25" min="0.1"></label>
+  <label>Stop<input type="number" id="sl" step="any" placeholder="precio"></label>
+  <label>Objetivo<input type="number" id="tp" step="any" placeholder="auto 2R"></label>
+  <button id="pick">Marcar stop en gráfico</button>
+  <button class="buy" id="buy">COMPRAR</button>
+  <button class="sell" id="sell">VENDER</button>
+  <button id="be">Stop a la entrada</button>
+  <button id="close">Cerrar posición</button>
+</div>
+<div id="info" role="status">Cargando datos…</div>
+<div id="stats"></div>
+<div class="tbl"><table><thead><tr><th>Operación</th><th>Entrada (Ecuador)</th><th>Lote</th><th>Precio</th><th>Stop</th><th>Objetivo</th><th>Salida</th><th>R</th><th>USD</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="row">
+  <label>Saldo inicial USD<input type="number" id="bal" value="100"></label>
+  <label>Spread<input type="number" id="spr" step="any"></label>
+  <label>Unidades por lote<input type="number" id="cs" step="any"></label>
+  <label>Hora del CSV (UTC+)<input type="number" id="off" value="0" step="1"></label>
+  <button id="reset">Reiniciar cuenta</button>
+</div>
+<details><summary>Cómo usarlo y de dónde salen los datos</summary>
+<p>Es un simulador: no se conecta a Exness ni envía órdenes reales. Los datos incluidos son velas de 5 minutos de Coinbase: BTC-USD y, para el oro, <b>PAXG-USD</b> (oro tokenizado, parecido a XAUUSD pero no igual y abierto también en fin de semana).</p>
+<p>Para usar datos de tu bróker: en MT5 (computador) abre Ver → Símbolos → pestaña Barras, elige el símbolo y M5, pide el rango de fechas y pulsa «Exportar barras». Luego selecciona aquí el símbolo (ORO o BTCUSD) y carga el archivo.</p>
+<p>«Unidades por lote» y «Spread»: cópialos de la Especificación del símbolo en tu cuenta. Vienen puestos 1 (oro) y 0.01 (BTC) como supuesto de cuenta centavos expresada en USD, <b>sin confirmar</b>. Si stop y objetivo caen en la misma vela de 5 minutos, se cuenta el stop.</p>
+<p>Controles: arrastra para mover, rueda o pellizco para acercar, barra espaciadora para avanzar una vela.</p></details>
+<script>
+const $=i=>document.getElementById(i),cv=$("cv"),cx=cv.getContext("2d");
+const TFS={M5:300,M15:900,H1:3600,H4:14400},EC=-5*3600;
+const DEF={oro:{spr:0.25,cs:1},btc:{spr:15,cs:0.01}};
+const DATA={},ind={ema:true,niv:true,bar:true,rsi:false};
+let sym="oro",tf="M15",cur=0,view=120,pan=0,lines={oro:[],btc:[]},pos=null,trades=[],bal0=100,cfg=JSON.parse(JSON.stringify(DEF)),mode=null,timer=null,cursors={},agg=[],geo=null;
+const dec=()=>2,fmt=v=>v.toFixed(2),say=t=>$("info").textContent=t;
+const when=t=>new Date((t+EC)*1000).toISOString().slice(5,16).replace("T"," ");
+const balance=()=>bal0+trades.reduce((a,t)=>a+t.usd,0);
+const price=()=>DATA[sym][cur][4];
+
+/* ---- persistencia ---- */
+let db=null,saveT=null,saving=Promise.resolve(),dirty=false;
+function state(){const c={...cursors};if(DATA[sym])c[sym]=DATA[sym][cur][0];return{sym,tf,lines,pos,trades:trades.slice(-400),bal0,cfg,cursors:c,ind:{...ind}}}
+function save(){dirty=true;try{localStorage.setItem("sim1",JSON.stringify(state()))}catch(e){}
+  clearTimeout(saveT);saveT=setTimeout(()=>{if(db)saving=saving.then(()=>db.doc("backtest/estado").set({...state(),saved:Date.now()})).catch(()=>say("No se pudo guardar en la nube; queda en este navegador."))},1200)}
+function restore(s){if(!s||!s.cfg)return;({sym,tf,bal0}=s);lines=s.lines||lines;pos=s.pos||null;trades=s.trades||[];cfg=s.cfg;cursors=s.cursors||{};Object.assign(ind,s.ind||{})}
+
+/* ---- datos ---- */
+function seek(t){const d=DATA[sym];let a=0,b=d.length-1;while(a<b){const m=(a+b+1)>>1;d[m][0]<=t?a=m:b=m-1}return a}
+function rebuild(){const d=DATA[sym],s=TFS[tf];agg=[];let c=null;
+  for(let i=0;i<=cur;i++){const[t,o,h,l,cl]=d[i],k=t-t%s;
+    if(!c||c[0]!==k){c=[k,o,h,l,cl];agg.push(c)}else{c[2]=Math.max(c[2],h);c[3]=Math.min(c[3],l);c[4]=cl}}}
+function ema(n){const k=2/(n+1);let e=agg[0][4];return agg.map(c=>e+=k*(c[4]-e))}
+function rsi(n=14){let g=0,l=0;return agg.map((c,i)=>{if(!i)return null;const d=c[4]-agg[i-1][4],m=Math.min(i,n);g=(g*(m-1)+Math.max(d,0))/m;l=(l*(m-1)+Math.max(-d,0))/m;return i<n?null:l?100-100/(1+g/l):100})}
+/* niveles conocidos en cada momento, sin mirar el futuro. Día UTC; rango asiático 19:00–02:00 Ecuador = 00:00–07:00 UTC */
+function levels(){const d=DATA[sym],out=new Map();let day=null,h=0,l=0,ph=null,pl=null,ah=null,al=null;
+  for(let i=0;i<=cur;i++){const[t,,hi,lo]=d[i],k=Math.floor(t/86400),sec=t%86400;
+    if(k!==day){if(day!==null){ph=h;pl=l}day=k;h=hi;l=lo;ah=al=null}else{h=Math.max(h,hi);l=Math.min(l,lo)}
+    if(sec<25200){ah=ah===null?hi:Math.max(ah,hi);al=al===null?lo:Math.min(al,lo)}
+    out.set(t-t%TFS[tf],{ph,pl,ah:sec>=25200?ah:null,al:sec>=25200?al:null,t})}
+  return out}
+
+/* ---- dibujo ---- */
+function draw(){if(!DATA[sym])return;
+  const r=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0);
+  const PW=W-66,RH=ind.rsi?90:0,PH=H-22-RH;
+  pan=Math.max(0,Math.min(pan,agg.length-10));
+  const end=agg.length-pan,start=Math.max(0,end-view),vis=agg.slice(start,end),bw=PW/(view+4);
+  let lo=Math.min(...vis.map(c=>c[3])),hi=Math.max(...vis.map(c=>c[2]));
+  if(pos&&pos.sym===sym){lo=Math.min(lo,pos.sl,pos.tp);hi=Math.max(hi,pos.sl,pos.tp)}
+  const m=(hi-lo)*.07||1;lo-=m;hi+=m;
+  const Y=p=>6+(hi-p)/(hi-lo)*(PH-12),X=i=>(i-start+.5)*bw;
+  geo={Y,P:y=>hi-(y-6)/(PH-12)*(hi-lo),bw,PH};
+  cx.font="11px system-ui";cx.lineWidth=1;
+  for(let i=0;i<=6;i++){const p=lo+(hi-lo)*i/6;cx.strokeStyle="#232838";cx.beginPath();cx.moveTo(0,Y(p));cx.lineTo(PW,Y(p));cx.stroke();cx.fillStyle="#8b91a3";cx.fillText(fmt(p),PW+5,Y(p)+4)}
+  const every=Math.ceil(80/bw);
+  vis.forEach((c,j)=>{const i=start+j,x=X(i);cx.strokeStyle=cx.fillStyle=c[4]>=c[1]?"#26a69a":"#ef5350";
+    cx.beginPath();cx.moveTo(x,Y(c[2]));cx.lineTo(x,Y(c[3]));cx.stroke();
+    cx.fillRect(x-bw*.35,Y(Math.max(c[1],c[4])),Math.max(1,bw*.7),Math.max(1,Math.abs(Y(c[1])-Y(c[4]))));
+    if(i%every===0){cx.fillStyle="#8b91a3";cx.fillText(when(c[0]),x-28,H-6)}});
+  const path=(arr,col,y=Y,flat)=>{cx.strokeStyle=col;cx.beginPath();let on=false;for(let i=start;i<end;i++){const v=arr[i];if(v==null){on=false;continue}on&&!(flat&&arr[i-1]!==v)?cx.lineTo(X(i),y(v)):cx.moveTo(X(i),y(v));on=true}cx.stroke()};
+  cx.save();cx.beginPath();cx.rect(0,0,PW,PH);cx.clip();
+  if(ind.ema){path(ema(20),"#4c8dff");path(ema(50),"#e6b84d");path(ema(200),"#b06cff")}
+  if(ind.niv||ind.bar){const lv=levels();
+    if(ind.niv&&tf!=="H4"){for(const[k,col]of[["ph","#e0e0e0"],["pl","#e0e0e0"],["ah","#ff9f43"],["al","#ff9f43"]])path(agg.map(c=>lv.get(c[0])?.[k]??null),col,Y,true)}
+    if(ind.bar&&tf==="M15")for(let i=start;i<end;i++){const c=agg[i],v=lv.get(c[0]);if(!v||v.t<c[0]+600)continue;
+      const up=[v.ph,v.ah].some(n=>n!=null&&c[2]>n&&c[4]<n&&c[1]<n),dn=[v.pl,v.al].some(n=>n!=null&&c[3]<n&&c[4]>n&&c[1]>n);
+      cx.font="14px system-ui";if(up){cx.fillStyle="#ef5350";cx.fillText("▼",X(i)-6,Y(c[2])-5)}if(dn){cx.fillStyle="#26a69a";cx.fillText("▲",X(i)-6,Y(c[3])+15)}cx.font="11px system-ui"}}
+  cx.restore();
+  const hl=(p,col,txt,dash)=>{if(p<lo||p>hi)return;cx.strokeStyle=col;cx.setLineDash(dash||[]);cx.beginPath();cx.moveTo(0,Y(p));cx.lineTo(PW,Y(p));cx.stroke();cx.setLineDash([]);cx.fillStyle=col;cx.fillRect(PW,Y(p)-8,66,16);cx.fillStyle="#000";cx.fillText(fmt(p),PW+5,Y(p)+4);if(txt){cx.fillStyle=col;cx.fillText(txt,PW-cx.measureText(txt).width-4,Y(p)-3)}};
+  lines[sym].forEach(p=>hl(p,"#7ad0ff"));
+  if(pos&&pos.sym===sym){hl(pos.entry,"#d9dce4",(pos.dir>0?"Compra ":"Venta ")+pos.lot,[6,4]);hl(pos.sl,"#ef5350","Stop",[3,3]);hl(pos.tp,"#26a69a","Objetivo",[3,3])}
+  else if(+$("sl").value)hl(+$("sl").value,"#ef5350","Stop planeado",[2,4]);
+  hl(price(),"#e6b84d");
+  if(ind.rsi){const y=v=>PH+4+(100-v)/100*(RH-8);cx.strokeStyle="#2e3445";for(const v of[30,70]){cx.beginPath();cx.moveTo(0,y(v));cx.lineTo(PW,y(v));cx.stroke();cx.fillStyle="#8b91a3";cx.fillText(v,PW+5,y(v)+4)}path(rsi(),"#b06cff",y);cx.fillStyle="#8b91a3";cx.fillText("RSI 14",6,PH+14)}
+  const c=agg[agg.length-1],fl=pos&&pos.sym===sym?pnl(pos,price()+(pos.dir<0?cfg[sym].spr:0)):null;
+  $("leg").textContent=`${sym==="oro"?(DATA.oro.own?"ORO (tu CSV)":"ORO (PAXG)"):"BTCUSD"} ${tf} · ${when(DATA[sym][cur][0])} · A ${fmt(c[1])} M ${fmt(c[2])} m ${fmt(c[3])} C ${fmt(c[4])}`+(fl!=null?` · Flotante ${fl>=0?"+":""}${fmt(fl)} USD`:"");
+}
+function ui(){
+  document.querySelectorAll("#tfs button").forEach(b=>b.classList.toggle("on",b.textContent===tf));
+  document.querySelectorAll("[data-ind]").forEach(b=>b.classList.toggle("on",ind[b.dataset.ind]));
+  $("sym").value=sym;$("spr").value=cfg[sym].spr;$("cs").value=cfg[sym].cs;$("bal").value=bal0;
+  let eq=bal0,peak=bal0,dd=0;for(const t of trades){eq+=t.usd;peak=Math.max(peak,eq);if(peak>0)dd=Math.max(dd,(peak-eq)/peak*100)}
+  const n=trades.length,w=trades.filter(t=>t.usd>0).length,sr=trades.reduce((a,t)=>a+t.r,0);
+  $("stats").innerHTML=[["Saldo",fmt(balance())+" USD"],["Operaciones",n],["Aciertos",n?Math.round(w/n*100)+" %":"–"],["R total",sr.toFixed(2)],["R promedio",n?(sr/n).toFixed(2):"–"],["Caída máxima",dd.toFixed(1)+" %"]].map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join("");
+  const tb=$("tb");tb.textContent="";
+  for(const t of [...trades].reverse().slice(0,100)){const tr=tb.insertRow();
+    [(t.dir>0?"Compra ":"Venta ")+(t.sym==="oro"?"ORO":"BTC"),when(t.t),t.lot,fmt(t.entry),fmt(t.sl),fmt(t.tp),fmt(t.exit),Number(t.r).toFixed(2),Number(t.usd).toFixed(2)].forEach((v,i)=>{const td=tr.insertCell();td.textContent=v;if(i>6)td.className=t.usd>0?"g":"r"})}
+  draw()}
+
+/* ---- operaciones ---- */
+const pnl=(p,x)=>(x-p.entry)*p.dir*p.lot*cfg[p.sym].cs;
+function open(dir){
+  if(pos)return say(`Ya tienes una posición en ${pos.sym==="oro"?"ORO":"BTC"}. Ciérrala primero.`);
+  const sp=cfg[sym].spr,entry=price()+(dir>0?sp:0),sl=+$("sl").value;
+  if(!sl||(entry-sl)*dir<=0)return say(`Primero pon un stop ${dir>0?"debajo":"encima"} del precio. Sin stop no se entra.`);
+  const dist=Math.abs(entry-sl),risk=balance()*(+$("risk").value)/100;
+  let lot=Math.floor(risk/(dist*cfg[sym].cs)*100+1e-9)/100;
+  if(lot<0.01)return say(`Con este stop, el lote mínimo 0.01 arriesga ${fmt(dist*cfg[sym].cs*.01)} USD y tu límite es ${fmt(risk)} USD. No se entra.`);
+  let tp=+$("tp").value;if(!tp||(tp-entry)*dir<=0)tp=entry+dir*2*dist;
+  pos={sym,dir,entry,sl,tp,lot,dist,t:DATA[sym][cur][0]};
+  say(`${dir>0?"Compra":"Venta"} ${lot} a ${fmt(entry)} · riesgo ${fmt(dist*lot*cfg[sym].cs)} USD`);save();ui()}
+function finish(x,why){const usd=pnl(pos,x),r=(x-pos.entry)*pos.dir/pos.dist;
+  trades.push({...pos,exit:x,usd,r,out:DATA[sym][cur][0]});pos=null;$("sl").value=$("tp").value="";
+  say(`${why}: ${r.toFixed(2)}R (${fmt(usd)} USD)`);stop();save()}
+function check(){if(!pos||pos.sym!==sym)return;const[,o,h,l]=DATA[sym][cur],s=cfg[sym].spr;
+  if(pos.dir>0){if(l<=pos.sl)finish(Math.min(o,pos.sl),"Stop");else if(h>=pos.tp)finish(pos.tp,"Objetivo")}
+  else{if(h+s>=pos.sl)finish(Math.max(o+s,pos.sl),"Stop");else if(l+s<=pos.tp)finish(pos.tp,"Objetivo")}}
+function step(){const d=DATA[sym];if(cur>=d.length-1){stop();return say("Fin del historial.")}
+  const k=d[cur][0]-d[cur][0]%TFS[tf];let first=true;
+  while(cur<d.length-1&&(first||d[cur+1][0]-d[cur+1][0]%TFS[tf]===d[cur][0]-d[cur][0]%TFS[tf])){
+    cur++;first=false;const had=pos;check();if(had&&!pos)break;
+    if(d[cur][0]-d[cur][0]%TFS[tf]===k&&cur<d.length-1&&d[cur+1][0]-d[cur+1][0]%TFS[tf]!==k)break}
+  rebuild();save();ui()}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="▶ Auto"}
+/* saltar en el tiempo: con posición abierta no se permite */
+function jump(i){if(pos&&pos.sym===sym)return say("Cierra la posición antes de cambiar de fecha.");stop();cur=Math.max(0,Math.min(DATA[sym].length-1,i));pan=0;$("sl").value=$("tp").value="";rebuild();save();ui()}
+
+/* ---- controles ---- */
+for(const k in TFS){const b=document.createElement("button");b.textContent=k;b.onclick=()=>{tf=k;pan=0;if(DATA[sym]){rebuild();save();ui()}};$("tfs").append(b,"\u00a0")}
+document.querySelectorAll("[data-ind]").forEach(b=>b.onclick=()=>{ind[b.dataset.ind]=!ind[b.dataset.ind];save();ui()});
+function setSym(s){if(!DATA[sym])return;stop();cursors[sym]=DATA[sym][cur][0];sym=s;cur=cursors[s]?seek(cursors[s]):Math.floor(DATA[s].length*.5);pan=0;$("sl").value=$("tp").value="";rebuild();save();ui()}
+$("sym").onchange=e=>setSym(e.target.value);
+$("step").onclick=()=>DATA[sym]&&step();
+$("play").onclick=()=>{if(timer)return stop();if(!DATA[sym])return;$("play").textContent="❚❚ Pausa";timer=setInterval(step,+$("spd").value)};
+$("spd").onchange=()=>{if(timer){stop();$("play").click()}};
+$("rnd").onclick=()=>DATA[sym]&&jump(Math.floor(Math.min(2000,DATA[sym].length/4)+Math.random()*DATA[sym].length*.65));
+$("goto").onchange=e=>{const t=Date.parse(e.target.value+"Z")/1000-EC;if(t&&DATA[sym])jump(seek(t))};
+$("buy").onclick=()=>DATA[sym]&&open(1);$("sell").onclick=()=>DATA[sym]&&open(-1);
+$("close").onclick=()=>{if(!pos)return say("No hay posición.");if(pos.sym!==sym)return say("Cambia al símbolo de la posición.");finish(price()+(pos.dir<0?cfg[sym].spr:0),"Cierre manual");ui()};
+$("be").onclick=()=>{if(!pos||pos.sym!==sym)return say("No hay posición.");
+  if((price()-pos.entry)*pos.dir<=0)return say("Solo se mueve el stop a la entrada cuando vas ganando.");pos.sl=pos.entry;say("Stop en la entrada.");save();ui()};
+$("pick").onclick=()=>{mode="sl";say("Toca el gráfico donde va el stop.")};
+$("line").onclick=()=>{mode="line";say("Toca el gráfico para dibujar la línea.")};
+$("clr").onclick=()=>{lines[sym]=[];save();ui()};
+$("sl").oninput=draw;
+for(const[id,fn]of[["spr",v=>cfg[sym].spr=v],["cs",v=>cfg[sym].cs=v||DEF[sym].cs],["bal",v=>bal0=v||100]])$(id).onchange=e=>{if(pos&&id!=="bal")say("Cambio aplicado a la posición abierta.");fn(+e.target.value);save();ui()};
+let sure=0;
+$("reset").onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();return say("Pulsa otra vez para borrar todas las operaciones.")}trades=[];pos=null;save();ui();say("Cuenta reiniciada.")};
+addEventListener("keydown",e=>{if(e.code==="Space"&&!/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)){e.preventDefault();DATA[sym]&&step()}});
+const pts=new Map();let drag=null,pinch=0;
+cv.onpointerdown=e=>{if(!geo)return;pts.set(e.pointerId,e);cv.setPointerCapture(e.pointerId);
+  if(mode){const p=+geo.P(e.offsetY).toFixed(2);if(mode==="sl"){$("sl").value=p;say("Stop marcado. Ahora compra o vende.")}else{lines[sym].push(p);save()}mode=null;draw();return}
+  drag={x:e.clientX,pan}};
+cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,e);
+  if(pts.size===2){const[a,b]=[...pts.values()],d=Math.abs(a.clientX-b.clientX)+1;if(pinch)view=Math.round(Math.max(30,Math.min(400,view*pinch/d)));pinch=d;draw();return}
+  if(drag){pan=drag.pan+Math.round((e.clientX-drag.x)/geo.bw);draw()}};
+cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);drag=null;pinch=0};
+cv.addEventListener("wheel",e=>{e.preventDefault();view=Math.round(Math.max(30,Math.min(400,view*(e.deltaY>0?1.15:.87))));draw()},{passive:false});
+addEventListener("resize",draw);
+
+/* ---- CSV de MT5 ---- */
+function parse(txt,off){const rows=[];for(const ln of txt.split(/\r?\n/)){const f=ln.trim().split(/[\t;,]+| (?=\d\d:)/);
+    const m=/^(\d{4})[.\-](\d\d)[.\-](\d\d)$/.exec(f[0]||""),h=/^(\d\d):(\d\d)/.exec(f[1]||"");if(!m||!h)continue;
+    const c=[Date.UTC(+m[1],m[2]-1,+m[3],+h[1],+h[2])/1000-off*3600,+f[2],+f[3],+f[4],+f[5]];
+    if(c.every(Number.isFinite))rows.push(c)}
+  return rows.sort((a,b)=>a[0]-b[0])}
+const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open("sim",1);q.onupgradeneeded=()=>q.result.createObjectStore("csv");q.onsuccess=()=>ok(q.result);q.onerror=no});
+async function keep(k,v){try{const d=await idb();d.transaction("csv","readwrite").objectStore("csv").put(v,k)}catch(e){}}
+async function kept(k){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction("csv").objectStore("csv").get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch(e){return null}}
+$("csv").onchange=async e=>{const f=e.target.files[0];if(!f||!DATA[sym])return;
+  if(pos&&pos.sym===sym)return say("Cierra la posición antes de cargar otros datos.");
+  let txt=await f.text();if(txt.includes("\0"))txt=new TextDecoder("utf-16le").decode(await f.arrayBuffer());
+  const rows=parse(txt,+$("off").value||0);
+  if(rows.length<300)return say("No reconocí el archivo. Exporta barras M5 desde MT5.");
+  if(rows[1][0]-rows[0][0]>300)return say("El archivo no es de 5 minutos. Exporta en M5.");
+  rows.own=true;DATA[sym]=rows;keep(sym,rows);cursors[sym]=0;cur=Math.floor(rows.length/2);pan=0;rebuild();save();ui();say(`Cargadas ${rows.length} velas de tu archivo.`);e.target.value=""};
+
+/* ---- arranque ---- */
+(async()=>{
+  try{restore(JSON.parse(localStorage.getItem("sim1")))}catch(e){}
+  try{for(const s of["oro","btc"]){const own=await kept(s);if(own){own.own=true;DATA[s]=own}else DATA[s]=await(await fetch(`data/${s}.json`)).json()}}
+  catch(e){return say("No se pudieron cargar los datos. Recarga la página.")}
+  const start=()=>{cur=cursors[sym]?seek(cursors[sym]):Math.floor(DATA[sym].length*.5);rebuild();ui()};
+  start();say("Listo. Marca el stop en el gráfico, compra o vende, y avanza vela por vela.");
+  try{db=window.claude?.use?await window.claude.use("db"):null;
+    if(db){const s=await db.doc("backtest/estado").get();if(s.exists&&!dirty){restore(JSON.parse(JSON.stringify(s.data())));start()}}}catch(e){}
+})();
+</script>
+</body>
+</html>
