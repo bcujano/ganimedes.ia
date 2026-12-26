@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Terminal Ganímedes · Oro y Bitcoin</title>
+<style>
+:root{--bg:#0f121a;--pn:#171b26;--ln:#2a3040;--tx:#d9dce4;--mut:#8b91a3;--up:#26a69a;--dn:#ef5350;--ac:#e6b84d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;background:var(--pn);border-bottom:1px solid var(--ln)}
+header b{color:var(--ac);font-size:15px}
+.sp{flex:1}
+button,input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button.on{border-color:var(--ac);color:var(--ac)}
+#chart{height:74vh;min-height:460px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px;padding:8px}
+section{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:10px;min-width:0}
+section.w{height:460px;padding:0;overflow:hidden}
+h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ac);margin:0 0 8px}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.mut{color:var(--mut)}.g{color:var(--up)}.r{color:var(--dn)}
+.bar{height:10px;border-radius:5px;background:var(--dn);overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:50%;background:var(--up)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:3px 0;border-bottom:1px solid var(--ln)}td+td{text-align:right}
+input{width:100%}label{display:block;color:var(--mut);margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <b>GANÍMEDES</b>
+  <button data-s="OANDA:XAUUSD">Oro</button>
+  <button data-s="BINANCE:BTCUSDT">Bitcoin</button>
+  <span class="sp"></span>
+  <span id="ses" class="mut"></span>
+</header>
+<div id="chart"></div>
+<div class="grid">
+  <section><h2>Miedo y codicia (bitcoin)</h2><div class="big" id="fg">…</div><div id="fgt" class="mut"></div>
+    <div class="bar"><i id="fgb"></i></div><div class="mut">0 = miedo extremo · 100 = codicia extrema. Se actualiza una vez al día (alternative.me).</div></section>
+  <section><h2>Flujo de órdenes BTC en vivo</h2>
+    <div class="mut">Libro de órdenes (20 niveles): compra frente a venta</div><div class="bar"><i id="obb"></i></div><div id="obt">Conectando…</div>
+    <table><tr><td>Delta de volumen desde que abriste</td><td id="cvd">–</td></tr><tr><td>Volumen agresor comprador</td><td id="vb">–</td></tr><tr><td>Volumen agresor vendedor</td><td id="vs">–</td></tr></table>
+    <div class="mut">Binance spot</div></section>
+  <section><h2>Órdenes grandes BTC (+100 mil USD)</h2><table id="whales"><tr><td class="mut">Esperando…</td><td></td></tr></table></section>
+  <section><h2>Futuros y niveles BTC</h2><table>
+    <tr><td>Funding</td><td id="fund">–</td></tr><tr><td>Interés abierto</td><td id="oi">–</td></tr>
+    <tr><td>Máximo de ayer</td><td id="ph">–</td></tr><tr><td>Mínimo de ayer</td><td id="pl">–</td></tr>
+    <tr><td>Máximo asiático</td><td id="ah">–</td></tr><tr><td>Mínimo asiático</td><td id="al">–</td></tr></table></section>
+  <section><h2>Calculadora de lote</h2>
+    <label>Saldo USD<input id="c_bal" type="number" value="20"></label>
+    <label>Riesgo %<input id="c_r" type="number" value="1" step="0.25"></label>
+    <label>Distancia del stop (en precio)<input id="c_sl" type="number" step="any" value="5"></label>
+    <label>Unidades por lote (ver Especificación)<input id="c_cs" type="number" step="any" value="1"></label>
+    <div class="big" id="c_out"></div><div class="mut" id="c_msg"></div></section>
+  <section class="w" id="ta"></section>
+  <section class="w" id="macro"></section>
+  <section class="w" id="cal"></section>
+  <section class="w" id="news"></section>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+function widget(el,name,cfg){el=$(el);el.textContent="";const d=document.createElement("div");d.className="tradingview-widget-container";d.style.height="100%";
+  const w=document.createElement("div");w.className="tradingview-widget-container__widget";w.style.height="100%";
+  const s=document.createElement("script");s.async=true;s.src=`https://s3.tradingview.com/external-embedding/embed-widget-${name}.js`;s.textContent=JSON.stringify(cfg);d.append(w,s);el.append(d)}
+const base={colorTheme:"dark",locale:"es",width:"100%",height:"100%",isTransparent:true};
+function symbol(sym){
+  widget("chart","advanced-chart",{autosize:true,symbol:sym,interval:"15",timezone:"America/Bogota",theme:"dark",style:"1",locale:"es",allow_symbol_change:true,hide_side_toolbar:false,withdateranges:true,details:false,calendar:false,
+    watchlist:["OANDA:XAUUSD","BINANCE:BTCUSDT","CAPITALCOM:DXY","CAPITALCOM:VIX"],studies:["STD;EMA","STD;VWAP","STD;RSI"],support_host:"https://www.tradingview.com"});
+  widget("ta","technical-analysis",{...base,symbol:sym,interval:"15m",showIntervalTabs:true});
+  document.querySelectorAll("[data-s]").forEach(b=>b.classList.toggle("on",b.dataset.s===sym));
+}
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>symbol(b.dataset.s));
+symbol("OANDA:XAUUSD");
+widget("macro","market-overview",{...base,showChart:true,dateRange:"1D",tabs:[{title:"Contexto del oro",symbols:[{s:"OANDA:XAUUSD",d:"Oro"},{s:"CAPITALCOM:DXY",d:"Índice dólar"},{s:"CAPITALCOM:VIX",d:"VIX (miedo en bolsa)"},{s:"OANDA:XAGUSD",d:"Plata"},{s:"BINANCE:BTCUSDT",d:"Bitcoin"}]}]});
+widget("cal","events",{...base,countryFilter:"us",importanceFilter:"0,1"});
+widget("news","timeline",{...base,feedMode:"all_symbols",displayMode:"regular"});
+
+/* sesiones, hora de Ecuador; Londres y Nueva York cambian con su horario de verano */
+function sessions(){const hm=tz=>{const p=new Intl.DateTimeFormat("en-GB",{timeZone:tz,weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date()),g=t=>p.find(x=>x.type===t).value;return{d:g("weekday"),h:+g("hour")+g("minute")/60}};
+  const on=(tz,a,b)=>{const t=hm(tz);return!/Sat|Sun/.test(t.d)&&t.h>=a&&t.h<b},open=[on("Asia/Tokyo",9,18)&&"Asia",on("Europe/London",8,17)&&"Londres",on("America/New_York",8,17)&&"Nueva York"].filter(Boolean);
+  $("ses").textContent=`Ecuador ${new Date().toLocaleTimeString("es-EC",{timeZone:"America/Guayaquil",hour:"2-digit",minute:"2-digit"})} · ${open.length?"Sesión: "+open.join(" + "):"Sin sesión principal"}`}
+sessions();setInterval(sessions,20000);
+
+const getJ=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};
+const num=(v,d=2)=>(+v).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
+async function slow(){
+  try{const d=(await getJ("https://api.alternative.me/fng/?limit=1")).data[0];$("fg").textContent=d.value;$("fgb").style.width=d.value+"%";
+    $("fgt").textContent={"Extreme Fear":"Miedo extremo",Fear:"Miedo",Neutral:"Neutral",Greed:"Codicia","Extreme Greed":"Codicia extrema"}[d.value_classification]||d.value_classification}catch(e){$("fg").textContent="Sin datos"}
+  try{const f=await getJ("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"),o=await getJ("https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT");
+    $("fund").textContent=num(f.lastFundingRate*100,4)+" %";$("oi").textContent=num(o.openInterest,0)+" BTC"}catch(e){$("fund").textContent=$("oi").textContent="No disponible"}
+  try{const k=await getJ("https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=72"),day=Math.floor(Date.now()/864e5),of=n=>k.filter(c=>Math.floor(c[0]/864e5)===n);
+    const set=(a,b,rows)=>{$(a).textContent=rows.length?num(Math.max(...rows.map(c=>+c[2]))):"–";$(b).textContent=rows.length?num(Math.min(...rows.map(c=>+c[3]))):"–"};
+    set("ph","pl",of(day-1));set("ah","al",of(day).filter(c=>new Date(c[0]).getUTCHours()<7))}catch(e){}
+}
+slow();setInterval(slow,60000);
+
+let buy=0,sell=0,book=null,big=[],dirty=false;
+function connect(){const ws=new WebSocket("wss://data-stream.binance.vision/stream?streams=btcusdt@aggTrade/btcusdt@depth20@100ms");
+  ws.onmessage=e=>{const{stream,data:d}=JSON.parse(e.data);dirty=true;
+    if(stream.endsWith("aggTrade")){const q=+d.q,usd=q*d.p;d.m?sell+=q:buy+=q;if(usd>=1e5){big.unshift({t:d.T,sell:d.m,usd,p:+d.p});big.length=Math.min(big.length,8)}}else book=d};
+  ws.onclose=()=>{$("obt").textContent="Reconectando…";setTimeout(connect,3000)}}
+connect();
+setInterval(()=>{if(!dirty)return;dirty=false;
+  if(book){const s=a=>a.reduce((x,y)=>x+ +y[1],0),b=s(book.bids),a=s(book.asks),p=b/(a+b)*100;$("obb").style.width=p+"%";$("obt").textContent=`Compra ${p.toFixed(0)} % · Venta ${(100-p).toFixed(0)} % · Precio ${num(book.bids[0][0])}`}
+  $("cvd").textContent=num(buy-sell,3)+" BTC";$("cvd").className=buy>=sell?"g":"r";$("vb").textContent=num(buy,3);$("vs").textContent=num(sell,3);
+  if(big.length){const t=$("whales");t.textContent="";for(const x of big){const r=t.insertRow(),a=r.insertCell(),b=r.insertCell();a.textContent=`${new Date(x.t).toLocaleTimeString("es-EC")} ${x.sell?"Venta":"Compra"} @ ${num(x.p,0)}`;a.className=x.sell?"r":"g";b.textContent=num(x.usd/1000,0)+" mil"}}},500);
+
+function calc(){const v=i=>+$(i).value||0,risk=v("c_bal")*v("c_r")/100,per=v("c_sl")*v("c_cs"),lot=per>0?Math.floor(risk/per*100+1e-9)/100:0;
+  $("c_out").textContent=lot>=.01?lot.toFixed(2)+" lotes":"No entres";$("c_msg").textContent=lot>=.01?`Arriesgas ${num(lot*per)} USD`:`El mínimo 0.01 arriesga ${num(per*.01)} USD y tu límite es ${num(risk)} USD`;
+  try{localStorage.setItem("calc",JSON.stringify(["c_bal","c_r","c_sl","c_cs"].map(v)))}catch(e){}}
+try{JSON.parse(localStorage.getItem("calc")).forEach((x,i)=>$(["c_bal","c_r","c_sl","c_cs"][i]).value=x)}catch(e){}
+["c_bal","c_r","c_sl","c_cs"].forEach(i=>$(i).oninput=calc);calc();
+</script>
+</body>
+</html>
