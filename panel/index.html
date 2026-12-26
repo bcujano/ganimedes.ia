@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnóstico de trader</title>
+<meta name="claude:search" content="Cuestionario de diagnóstico de trading de oro y bitcoin en español. Se eligen opciones sobre experiencia, conocimiento, riesgo y disciplina, y se envían las respuestas.">
+<style>
+:root{--bg:#f5f3ee;--card:#fff;--tx:#1c1b18;--mut:#6b675e;--line:#ddd8cc;--ac:#8a6200;--acbg:#fbf1d6}
+@media(prefers-color-scheme:dark){:root{--bg:#121316;--card:#1b1d22;--tx:#eceae4;--mut:#9b988f;--line:#30333b;--ac:#e6b84d;--acbg:#2e2718}}
+:root[data-theme=dark]{--bg:#121316;--card:#1b1d22;--tx:#eceae4;--mut:#9b988f;--line:#30333b;--ac:#e6b84d;--acbg:#2e2718}
+:root[data-theme=light]{--bg:#f5f3ee;--card:#fff;--tx:#1c1b18;--mut:#6b675e;--line:#ddd8cc;--ac:#8a6200;--acbg:#fbf1d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.6rem;margin:0 0 4px}
+h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ac);margin:28px 0 8px}
+p{margin:0;color:var(--mut)}
+.bar{position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:1;font-size:.85rem;color:var(--mut)}
+progress{width:100%;height:6px;accent-color:var(--ac);display:block}
+fieldset{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px;min-width:0}
+legend{float:left;width:100%;font-weight:600;margin-bottom:10px;padding:0}
+legend small{display:block;font-weight:400;color:var(--mut)}
+.ops{clear:both;display:grid;gap:6px}
+label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+label:has(input:checked){border-color:var(--ac);background:var(--acbg)}
+input{accent-color:var(--ac);margin-top:3px;flex:none}
+textarea{width:100%;min-height:80px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+button{width:100%;padding:14px;border:0;border-radius:10px;background:var(--ac);color:var(--bg);font:600 1rem system-ui;cursor:pointer;margin-top:14px}
+button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+#msg{margin-top:10px;color:var(--tx)}
+#out{margin-top:10px;min-height:200px}
+</style>
+</head>
+<body>
+<main>
+<h1>Diagnóstico de trader</h1>
+<p>Oro y bitcoin. Responde sin buscar nada: «No sé» también nos sirve. Al final, envía tus respuestas.</p>
+<div class="bar"><progress id="pg" value="0" max="1"></progress><span id="cnt"></span></div>
+<form id="f"></form>
+<h2>Notas (opcional)</h2>
+<textarea id="notas" placeholder="Algo más que deba saber. No escribas contraseñas ni claves."></textarea>
+<button id="send" type="button">Enviar respuestas</button>
+<button id="copy" type="button" class="sec">Copiar respuestas</button>
+<div id="msg" role="status"></div>
+<textarea id="out" hidden readonly></textarea>
+</main>
+<script>
+// [id, pregunta, opciones, múltiple]
+const S=[
+["Sobre ti",[
+["exp","¿Hace cuánto operas?",["Nunca he operado","Menos de 6 meses","6 a 12 meses","1 a 3 años","Más de 3 años"]],
+["res","¿Cómo te ha ido hasta ahora?",["Aún no opero con dinero","Perdí casi todo o quemé cuentas","Pierdo más de lo que gano","Quedo más o menos igual","Soy rentable de forma constante"]],
+["horas","¿Cuánto tiempo al día puedes dedicar?",["Menos de 1 hora","1 a 2 horas","3 a 4 horas","Más de 4 horas"]],
+["horario","¿En qué horario? (hora de Ecuador)",["Madrugada (02:00–07:00)","Mañana (07:00–12:00)","Tarde (12:00–18:00)","Noche (18:00–24:00)"],1],
+["capital","¿Cuánto dinero real hay en la cuenta centavos?",["Todavía nada","Menos de 20 USD","20 a 100 USD","100 a 500 USD","Más de 500 USD"]],
+["perder","¿Cuánto podrías perder sin que te afecte?",["Nada","Menos de 50 USD","50 a 200 USD","200 a 1000 USD","Más de 1000 USD"]],
+["prog","¿Sabes programar?",["Nada","Algo básico","Programo en otros lenguajes","Ya programé en MQL4 o MQL5"]],
+["rrss","¿Con qué redes quieres trabajar este proyecto?",["TikTok","Instagram","Facebook","YouTube","Telegram","WhatsApp","Aún no tengo ninguna"],1]
+]],
+["Conocimiento",[
+["spread","¿Qué es el spread?",["La diferencia entre precio de compra y de venta","La comisión por dejar la operación de un día a otro","La distancia entre la entrada y el stop","No sé"]],
+["apal","Con apalancamiento alto…",["Puedo abrir posiciones mayores; ganancias y pérdidas crecen con el tamaño","Gano más con el mismo riesgo","El bróker me regala capital","No sé"]],
+["margin","¿Qué es un margin call o stop out?",["El bróker avisa o cierra posiciones porque no alcanza el margen","Una llamada con una señal de entrada","El cierre automático al llegar al objetivo","No sé"]],
+["riesgo","Tienes 100 USD y arriesgas 1 %. ¿Cuánto puedes perder en esa operación?",["0,10 USD","1 USD","10 USD","No sé"]],
+["lote","¿Cómo decides el tamaño del lote?",["Siempre uso 0,01","Según cuánto quiero ganar","Según mi riesgo y la distancia del stop","Según lo seguro que me siento","No sé"]],
+["tend","¿Cuándo dirías que el oro está en tendencia alcista?",["Máximos y mínimos cada vez más altos","Varias velas verdes seguidas","El precio está muy barato","No sé"]],
+["herr","¿Qué usas hoy para entrar o salir?",["Soportes y resistencias","Medias móviles","RSI, MACD u otro indicador","Velas japonesas","Liquidez, order blocks (SMC)","Señales de terceros","Intuición","Nada todavía"],1]
+]],
+["Cabeza",[
+["rachas","Llevas tres pérdidas seguidas. ¿Qué haces?",["Paro por hoy y reviso","Sigo igual, según mi plan","Subo el lote para recuperar","Cambio de estrategia","No sé"]],
+["retro","Vas ganando cerca del objetivo y el precio retrocede. ¿Qué haces?",["Cierro enseguida","Respeto el plan","Muevo el stop para proteger","Quito el objetivo para ganar más","No sé"]],
+["stop","¿Has movido o quitado un stop, o doblado el lote para recuperar?",["Nunca","Alguna vez","Muchas veces","No he operado"]],
+["meta","¿Qué esperas lograr en 6 meses?",["Aprender y no perder","Un ingreso extra","Vivir del trading","Vender herramientas y contenido"],1]
+]]];
+const KEY="diag1",$=i=>document.getElementById(i),f=$("f"),all=[];
+let n=0;
+for(const[sec,qs]of S){
+  const h=document.createElement("h2");h.textContent=sec;f.append(h);
+  for(const[id,q,ops,multi]of qs){
+    all.push({id,q,ops,multi});
+    const fs=document.createElement("fieldset"),lg=document.createElement("legend");
+    lg.textContent=(++n)+". "+q;
+    if(multi){const s=document.createElement("small");s.textContent="Puedes elegir varias";lg.append(s)}
+    const d=document.createElement("div");d.className="ops";
+    for(const o of ops){const l=document.createElement("label"),i=document.createElement("input"),t=document.createElement("span");
+      i.type=multi?"checkbox":"radio";i.name=id;i.value=o;t.textContent=o;l.append(i,t);d.append(l)}
+    fs.append(lg,d);f.append(fs);
+  }
+}
+const read=()=>{const r={};for(const q of all)r[q.id]=[...f.querySelectorAll(`input[name=${q.id}]:checked`)].map(i=>i.value);return{r,notas:$("notas").value}};
+const answered=r=>all.filter(q=>r[q.id]?.length).length;
+function paint(){const a=answered(read().r);$("pg").value=a/all.length;$("cnt").textContent=`${a} de ${all.length} respondidas`}
+function fill(s){if(!s?.r)return;for(const i of f.querySelectorAll("input"))i.checked=!!s.r[i.name]?.includes(i.value);$("notas").value=s.notas||"";paint()}
+let touched=false;
+function changed(){touched=true;paint();try{localStorage.setItem(KEY,JSON.stringify(read()))}catch(e){}}
+f.addEventListener("change",changed);f.addEventListener("submit",e=>e.preventDefault());$("notas").addEventListener("input",changed);
+const text=()=>{const s=read();return "Diagnóstico\n"+all.map((q,k)=>`${k+1}. ${q.q} → ${s.r[q.id].join(", ")||"(sin responder)"}`).join("\n")+(s.notas?"\nNotas: "+s.notas:"")};
+window.claude?.hot?.snapshot(read);
+const boot=d=>{let s=d?.r?d:null;if(!s)try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}fill(s)};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+paint();
+const dbp=window.claude?.use?window.claude.use("db"):Promise.resolve(null);
+dbp.then(async db=>{if(!db)return;try{const s=await db.doc("diagnostico/actual").get();if(s.exists&&!touched&&!answered(read().r))fill(s.data())}catch(e){}});
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(text());$("msg").textContent="Copiado. Pégalo en el chat."}catch(e){const o=$("out");o.hidden=false;o.value=text();o.select();$("msg").textContent="Selecciona el texto y cópialo."}};
+$("send").onclick=async()=>{
+  const s=read(),falta=all.length-answered(s.r),b=$("send");
+  b.disabled=true;$("msg").textContent="Enviando…";
+  try{const db=await dbp;if(!db)throw 0;
+    await db.doc("diagnostico/actual").set({...s,texto:text(),enviado:new Date().toISOString()});
+    $("msg").textContent="Guardado"+(falta?` (faltan ${falta}, puedes completarlas y reenviar)`:"")+". Vuelve al chat y escribe «listo».";
+  }catch(e){$("msg").textContent="No se pudo guardar. Usa «Copiar respuestas» y pégalas en el chat."}
+  b.disabled=false;
+};
+</script>
+</body>
+</html>
