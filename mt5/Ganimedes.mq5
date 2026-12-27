@@ -1,5 +1,5 @@
 #property copyright "Proyecto Ganimedes"
-#property version   "0.10"
+#property version   "1.00"
 #property indicator_chart_window
 #property indicator_buffers 5
 #property indicator_plots   5
